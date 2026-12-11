@@ -1,217 +1,333 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ApiService, Turno, Barbero } from './services/api.service';
-import { WeatherService } from './services/weather.service';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
+
+export type EstadoTurno = 'Confirmado' | 'En silla' | 'Pendiente' | 'Completado';
+
+export interface TurnoDia {
+  id: string;
+  hora: string;
+  cliente: string;
+  servicio: string;
+  barbero: string;
+  silla: string;
+  duracionMin: number;
+  precio?: number;
+  estado: EstadoTurno;
+}
+
+export interface UsuarioSesion {
+  nombre: string;
+  handle: string;
+  email: string;
+  rol: string;
+}
+
+const TURNOS_HOY: TurnoDia[] = [
+  {
+    id: 'TRN-01',
+    hora: '09:30',
+    cliente: 'Martín Gómez',
+    servicio: 'Corte Fade + Perfilado de Barba',
+    barbero: 'Lucas Ferreira',
+    silla: 'Silla 01',
+    duracionMin: 45,
+    precio: 14500,
+    estado: 'Completado'
+  },
+  {
+    id: 'TRN-02',
+    hora: '10:30',
+    cliente: 'Nicolás Pereyra',
+    servicio: 'Corte Clásico a Tijera',
+    barbero: 'Mateo Rojas',
+    silla: 'Silla 02',
+    duracionMin: 35,
+    precio: 11500,
+    estado: 'En silla'
+  },
+  {
+    id: 'TRN-03',
+    hora: '11:30',
+    cliente: 'Federico Sosa',
+    servicio: 'Ritual de Barba + Toalla Caliente',
+    barbero: 'Lucas Ferreira',
+    silla: 'Silla 01',
+    duracionMin: 30,
+    precio: 10000,
+    estado: 'Confirmado'
+  },
+  {
+    id: 'TRN-04',
+    hora: '13:00',
+    cliente: 'Tomás Benítez',
+    servicio: 'Combo Corte + Barba Premium',
+    barbero: 'Damián Vera',
+    silla: 'Silla 03',
+    duracionMin: 60,
+    precio: 18000,
+    estado: 'Confirmado'
+  },
+  {
+    id: 'TRN-05',
+    hora: '15:00',
+    cliente: 'Julián Castro',
+    servicio: 'Skin Fade + Styling',
+    barbero: 'Mateo Rojas',
+    silla: 'Silla 02',
+    duracionMin: 40,
+    precio: 12500,
+    estado: 'Pendiente'
+  }
+];
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule],
-  templateUrl: './app.component.html'
+  imports: [CommonModule, FormsModule, RouterLink, RouterOutlet],
+  templateUrl: './app.component.html',
+  styleUrl: './app.component.scss'
 })
 export class AppComponent implements OnInit {
-  pestanaActiva: 'reserva' | 'admin' = 'reserva';
-  
-  // Login Admin
-  adminAutenticado: boolean = false;
-  credenciales = { usuario: '', password: '' };
+  private readonly router = inject(Router);
+  private readonly turnos = signal<TurnoDia[]>([]);
 
-  datos: Turno[] = [];
-  barberos: Barbero[] = [];
-  barberosFiltrados: Barbero[] = [];
+  readonly urlActual = signal<string>('/');
+  readonly filtroEstado = signal<'Todos' | EstadoTurno>('Todos');
+  readonly filtroBarbero = signal<string>('Todos');
+  readonly busqueda = signal<string>('');
 
-  // Lista de servicios reales de barbería
-  listaServicios: string[] = [
-    'Alisado Pelo Corto — $47.000 (60 min)',
-    'Corte Niños (hasta 10 años) — $15.000 (30 min)',
-    'Corte Pelo — $15.500 (30 min)',
-    'Corte Pelo + Lavado de Cabello — $25.500 (45 min)',
-    'Corte Pelo + Alisado — $62.500 (90 min)',
-    'Corte Pelo + Barba — $18.500 (45 min)',
-    'Corte Pelo + Barba + Alisado — $55.500 (105 min)',
-    'Corte Premium Pelo + Barba (Tratamiento Vaporizado) — $21.500 (60 min)',
-    'Corte Solo Barba (no pelo) — $13.000 (15 min)',
-    'Corte Solo Barba Vaporizado (no pelo) — $17.000 (30 min)',
-    'Lavado de Cabello — $10.000 (15 min)',
-    'Promo 1 - Corte + Perfilado Cejas — $17.000 (30 min)'
-  ];
+  // Sesión de usuario: arranca sin nadie logueado
+  readonly usuarioActual = signal<UsuarioSesion | null>(null);
+  readonly estaLogueado = computed(() => this.usuarioActual() !== null);
 
-  horariosBase: string[] = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
-  horariosDisponibles: string[] = [];
+  // Modal de inicio de sesión
+  readonly modalLoginAbierto = signal<boolean>(false);
+  readonly errorLogin = signal<string | null>(null);
+  loginIdentificador = '';
+  loginPassword = '';
+  private passwordGuardada = 'Admin1234';
 
-  currentTemp: number | null = null;
+  // Modal / panel de edición de usuario y contraseña
+  readonly modalCuentaAbierto = signal<boolean>(false);
+  readonly tabCuenta = signal<'usuario' | 'password'>('usuario');
+  readonly mensajeGuardado = signal<string | null>(null);
+  readonly errorCuenta = signal<string | null>(null);
 
-  nuevoTurno: Turno = {
-    Nombre: '',
-    Apellido: '',
-    DNI: '',
-    Telefono: '',
-    Barbero: '',
-    Servicio: '',
-    Fecha: '',
-    Hora: ''
-  };
+  // Campos del formulario de edición
+  editNombre = '';
+  editHandle = '';
+  editEmail = '';
 
-  nuevoBarbero: Barbero = {
-    Nombre: '',
-    Apellido: '',
-    Especialidad: ''
-  };
+  // Campos de cambio de contraseña
+  passwordActual = '';
+  passwordNueva = '';
+  passwordConfirmar = '';
 
-  constructor(
-    private apiService: ApiService,
-    private weatherService: WeatherService
-  ) {}
+  readonly esInicio = computed(() => {
+    const ruta = this.urlActual().split('?')[0];
+    return ruta === '' || ruta === '/';
+  });
+
+  readonly fechaHoy = new Intl.DateTimeFormat('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).format(new Date());
+
+  readonly barberosDisponibles = computed(() => {
+    const nombres = new Set(this.turnos().map(t => t.barbero));
+    return ['Todos', ...Array.from(nombres)];
+  });
+
+  readonly totalHoy = computed(() => this.turnos().length);
+  readonly activosHoy = computed(
+    () => this.turnos().filter(t => t.estado === 'En silla' || t.estado === 'Confirmado').length
+  );
+  readonly pendientesHoy = computed(
+    () => this.turnos().filter(t => t.estado === 'Pendiente').length
+  );
+  readonly completadosHoy = computed(
+    () => this.turnos().filter(t => t.estado === 'Completado').length
+  );
+
+  readonly fuerzaPassword = computed(() => {
+    const p = this.passwordNueva;
+    if (!p) return { nivel: 0, texto: 'Ingresá una contraseña', clase: '' };
+    let puntos = 0;
+    if (p.length >= 8) puntos++;
+    if (/[A-Z]/.test(p)) puntos++;
+    if (/[0-9]/.test(p)) puntos++;
+    if (/[^A-Za-z0-9]/.test(p)) puntos++;
+
+    if (puntos <= 1) return { nivel: 1, texto: 'Débil', clase: 'weak' };
+    if (puntos <= 2) return { nivel: 2, texto: 'Media', clase: 'medium' };
+    if (puntos === 3) return { nivel: 3, texto: 'Fuerte', clase: 'strong' };
+    return { nivel: 4, texto: 'Muy segura', clase: 'very-strong' };
+  });
+
+  readonly turnosFiltrados = computed(() => {
+    const estado = this.filtroEstado();
+    const barbero = this.filtroBarbero();
+    const q = this.busqueda().trim().toLowerCase();
+
+    return this.turnos().filter(turno => {
+      const okEstado = estado === 'Todos' || turno.estado === estado;
+      const okBarbero = barbero === 'Todos' || turno.barbero === barbero;
+      const okTexto =
+        !q ||
+        turno.cliente.toLowerCase().includes(q) ||
+        turno.servicio.toLowerCase().includes(q) ||
+        turno.barbero.toLowerCase().includes(q) ||
+        turno.silla.toLowerCase().includes(q) ||
+        turno.hora.includes(q);
+      return okEstado && okBarbero && okTexto;
+    });
+  });
+
+  constructor() {
+    this.urlActual.set(this.router.url || '/');
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe(e => this.urlActual.set(e.urlAfterRedirects));
+  }
 
   ngOnInit(): void {
-    this.obtenerDatos();
-    this.obtenerBarberos();
-    this.obtenerClimaExterno();
+    const ordenados = [...TURNOS_HOY].sort((a, b) => a.hora.localeCompare(b.hora));
+    this.turnos.set(ordenados);
   }
 
-  obtenerClimaExterno(): void {
-    this.weatherService.getCurrentWeather().subscribe({
-      next: (data) => {
-        if (data && data.current_weather) {
-          this.currentTemp = data.current_weather.temperature;
-        }
-      },
-      error: (err) => console.error('Error al obtener el clima externo:', err)
-    });
+  setFiltroEstado(estado: 'Todos' | EstadoTurno): void {
+    this.filtroEstado.set(estado);
   }
 
-  obtenerDatos(): void {
-    this.apiService.getTurnos().subscribe({
-      next: (res: Turno[]) => {
-        this.datos = res;
-        this.actualizarHorariosDisponibles();
-      },
-      error: (err: any) => console.error('Error turnos:', err)
-    });
+  setFiltroBarbero(barbero: string): void {
+    this.filtroBarbero.set(barbero);
   }
 
-  obtenerBarberos(): void {
-    this.apiService.getBarberos().subscribe({
-      next: (res: Barbero[]) => {
-        this.barberos = res;
-        this.barberosFiltrados = res;
-      },
-      error: (err: any) => console.error('Error barberos:', err)
-    });
+  onBuscar(event: Event): void {
+    this.busqueda.set((event.target as HTMLInputElement).value);
   }
 
-  // Traduce "Servicio 1", etc., y limpia precios o minutos de los textos
-  limpiarNombreServicio(servicioGuardado: string): string {
-    if (!servicioGuardado) return '-';
+  cambiarEstado(id: string, estado: EstadoTurno): void {
+    this.turnos.update(lista =>
+      lista.map(item => (item.id === id ? { ...item, estado } : item))
+    );
+  }
 
-    const mapaAntiguo: { [key: string]: string } = {
-      'servicio 1': 'Alisado Pelo Corto',
-      'servicio 2': 'Corte Niños (hasta 10 años)',
-      'servicio 3': 'Corte Pelo',
-      'servicio 4': 'Corte Pelo + Lavado de Cabello',
-      'servicio 5': 'Corte Pelo + Alisado',
-      'servicio 6': 'Corte Pelo + Barba',
-      'servicio 7': 'Corte Pelo + Barba + Alisado',
-      'servicio 8': 'Corte Premium Pelo + Barba (Tratamiento Vaporizado)',
-      'servicio 9': 'Corte Solo Barba (no pelo)',
-      'servicio 10': 'Corte Solo Barba Vaporizado (no pelo)',
-      'servicio 11': 'Lavado de Cabello',
-      'servicio 12': 'Promo 1 - Corte + Perfilado Cejas'
-    };
+  // --- Login y cierre de sesión ---
+  abrirModalLogin(): void {
+    this.errorLogin.set(null);
+    this.loginIdentificador = '';
+    this.loginPassword = '';
+    this.modalLoginAbierto.set(true);
+  }
 
-    const clave = servicioGuardado.trim().toLowerCase();
-    if (mapaAntiguo[clave]) {
-      return mapaAntiguo[clave];
-    }
-
-    // Si viene con precio, lo corta en el guion largo
-    const partes = servicioGuardado.split('—');
-    return partes[0].trim();
+  cerrarModalLogin(): void {
+    this.modalLoginAbierto.set(false);
   }
 
   iniciarSesion(): void {
-    if (this.credenciales.usuario === 'admin' && this.credenciales.password === '1234') {
-      this.adminAutenticado = true;
-      this.credenciales = { usuario: '', password: '' };
-    } else {
-      alert('⚠️ Usuario o contraseña incorrectos (Usar: admin / 1234)');
+    this.errorLogin.set(null);
+    const id = this.loginIdentificador.trim();
+    const pass = this.loginPassword;
+
+    if (!id || !pass) {
+      this.errorLogin.set('Ingresá tu usuario o correo y tu contraseña.');
+      return;
     }
+
+    if (pass !== this.passwordGuardada) {
+      this.errorLogin.set('Contraseña incorrecta. Probá con "Admin1234" o la contraseña actualizada.');
+      return;
+    }
+
+    const baseNombre = id.includes('@') ? id.split('@')[0] : id;
+    const handleLimpio = baseNombre.toLowerCase().replace(/[^a-z0-9._]/g, '') || 'usuario';
+
+    this.usuarioActual.set({
+      nombre: baseNombre,
+      handle: id.startsWith('@') ? id : `@${handleLimpio}`,
+      email: id.includes('@') ? id : `${handleLimpio}@barbershop.studio`,
+      rol: 'Administrador de Barbería'
+    });
+
+    this.modalLoginAbierto.set(false);
   }
 
   cerrarSesion(): void {
-    this.adminAutenticado = false;
+    this.usuarioActual.set(null);
+    this.modalCuentaAbierto.set(false);
   }
 
-  onEspecialidadChange(): void {
-    this.barberosFiltrados = this.barberos;
-    this.actualizarHorariosDisponibles();
+  // --- Edición de usuario y contraseña (solo estando logueado) ---
+  abrirModalCuenta(tab: 'usuario' | 'password' = 'usuario'): void {
+    const user = this.usuarioActual();
+    if (!user) return;
+
+    this.editNombre = user.nombre;
+    this.editHandle = user.handle;
+    this.editEmail = user.email;
+    this.passwordActual = '';
+    this.passwordNueva = '';
+    this.passwordConfirmar = '';
+    this.mensajeGuardado.set(null);
+    this.errorCuenta.set(null);
+    this.tabCuenta.set(tab);
+    this.modalCuentaAbierto.set(true);
   }
 
-  onBarberoChange(): void {
-    this.actualizarHorariosDisponibles();
+  cerrarModalCuenta(): void {
+    this.modalCuentaAbierto.set(false);
   }
 
-  actualizarHorariosDisponibles(): void {
-    if (!this.nuevoTurno.Barbero) {
-      this.horariosDisponibles = [];
+  guardarUsuario(): void {
+    const user = this.usuarioActual();
+    if (!user) return;
+
+    this.errorCuenta.set(null);
+    this.mensajeGuardado.set(null);
+
+    if (!this.editNombre.trim() || !this.editEmail.trim()) {
+      this.errorCuenta.set('Completá el nombre y el correo del usuario.');
       return;
     }
-    const ocupados = this.datos
-      .filter(t => t.Barbero === this.nuevoTurno.Barbero)
-      .map(t => t.Hora);
 
-    this.horariosDisponibles = this.horariosBase.filter(h => !ocupados.includes(h));
-  }
-
-  crearTurno(): void {
-    if (!this.nuevoTurno.Nombre || !this.nuevoTurno.Apellido || !this.nuevoTurno.DNI || !this.nuevoTurno.Telefono || !this.nuevoTurno.Servicio || !this.nuevoTurno.Barbero || !this.nuevoTurno.Hora) {
-      alert('⚠️ Por favor completa todos los campos obligatorios del turno.');
-      return;
-    }
-
-    // Guardamos limpiando el precio y los minutos
-    const turnoParaGuardar = {
-      ...this.nuevoTurno,
-      Servicio: this.limpiarNombreServicio(this.nuevoTurno.Servicio)
-    };
-
-    this.apiService.crearTurno(turnoParaGuardar).subscribe({
-      next: () => {
-        alert('✅ ¡Turno registrado con éxito!');
-        this.obtenerDatos();
-        this.nuevoTurno = { Nombre: '', Apellido: '', DNI: '', Telefono: '', Barbero: '', Servicio: '', Fecha: '', Hora: '' };
-        this.barberosFiltrados = this.barberos;
-        this.horariosDisponibles = [];
-      },
-      error: (err: any) => console.error('Error al guardar turno:', err)
+    this.usuarioActual.set({
+      ...user,
+      nombre: this.editNombre.trim(),
+      handle: this.editHandle.trim() || user.handle,
+      email: this.editEmail.trim()
     });
+
+    this.mensajeGuardado.set('Datos del usuario actualizados correctamente.');
   }
 
-  crearBarbero(): void {
-    if (!this.nuevoBarbero.Nombre || !this.nuevoBarbero.Especialidad) {
-      alert('⚠️ Nombre y Especialidad son obligatorios.');
+  guardarPassword(): void {
+    this.errorCuenta.set(null);
+    this.mensajeGuardado.set(null);
+
+    if (this.passwordActual !== this.passwordGuardada) {
+      this.errorCuenta.set('La contraseña actual no es correcta.');
       return;
     }
-    this.apiService.crearBarbero(this.nuevoBarbero).subscribe({
-      next: () => {
-        alert('✅ ¡Barbero agregado correctamente!');
-        this.obtenerBarberos();
-        this.nuevoBarbero = { Nombre: '', Apellido: '', Especialidad: '' };
-      },
-      error: (err: any) => console.error('Error al guardar barbero:', err)
-    });
-  }
-
-  borrarItem(id?: string): void {
-    if (id && confirm('¿Eliminar turno?')) {
-      this.apiService.eliminarTurno(id).subscribe({ next: () => this.obtenerDatos() });
+    if (this.passwordNueva.length < 8) {
+      this.errorCuenta.set('La nueva contraseña debe tener al menos 8 caracteres.');
+      return;
     }
-  }
-
-  borrarBarbero(id?: string): void {
-    if (id && confirm('¿Eliminar barbero?')) {
-      this.apiService.eliminarBarbero(id).subscribe({ next: () => this.obtenerBarberos() });
+    if (this.passwordNueva !== this.passwordConfirmar) {
+      this.errorCuenta.set('La confirmación no coincide con la nueva contraseña.');
+      return;
     }
+
+    // Acá podés conectar tu servicio de autenticación/backend si lo tenés listo
+    this.passwordGuardada = this.passwordNueva;
+    this.passwordActual = '';
+    this.passwordNueva = '';
+    this.passwordConfirmar = '';
+    this.mensajeGuardado.set('Contraseña actualizada con éxito.');
   }
 }

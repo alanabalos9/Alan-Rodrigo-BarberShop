@@ -17,6 +17,6 @@ export const routes: Routes = [
     path: 'turnos',
     loadChildren: () => import('./turnos/turnos.routes').then(m => m.TURNOS_ROUTES)
   },
-  { path: '', redirectTo: 'reservar', pathMatch: 'full' },
-  { path: '**', redirectTo: 'reservar' }
+  { path: '', pathMatch: 'full', children: [] },
+  { path: '**', redirectTo: '' }
 ];
