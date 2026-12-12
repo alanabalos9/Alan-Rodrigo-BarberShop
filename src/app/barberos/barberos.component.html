@@ -1,48 +1,112 @@
-<div class="admin-container">
-  <h2>Gestión de Barberos</h2>
+<div class="barberos-page">
+  <div class="barberos-shell">
+    <header class="page-header">
+      <div class="header-left">
+        <a routerLink="/" class="btn-volver">← Volver</a>
+        <div>
+          <span class="eyebrow">Equipo &amp; Sillas</span>
+          <h2>Gestión de Barberos</h2>
+          <p class="subtitle">Cargá, revisá y administrá los barberos disponibles y sus especialidades.</p>
+        </div>
+      </div>
 
-  <div *ngIf="errorMensaje" class="mensaje error">{{ errorMensaje }}</div>
+      <span class="count-pill">
+        {{ barberos.length }} {{ barberos.length === 1 ? 'barbero' : 'barberos' }}
+      </span>
+    </header>
 
-  <form [formGroup]="form" (ngSubmit)="agregarBarbero()" class="form-barbero">
-    <mat-form-field appearance="outline">
-      <mat-label>Nombre</mat-label>
-      <input matInput formControlName="Nombre">
-    </mat-form-field>
+    <div *ngIf="errorMensaje" class="mensaje error" role="alert">
+      {{ errorMensaje }}
+    </div>
 
-    <mat-form-field appearance="outline">
-      <mat-label>Apellido</mat-label>
-      <input matInput formControlName="Apellido">
-    </mat-form-field>
+    <section class="card-panel form-panel">
+      <h3 class="panel-title">Nuevo barbero</h3>
 
-    <mat-form-field appearance="outline">
-      <mat-label>Especialidad</mat-label>
-      <input matInput formControlName="Especialidad">
-    </mat-form-field>
+      <form [formGroup]="form" (ngSubmit)="agregarBarbero()" class="form-barbero">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Nombre</mat-label>
+          <input matInput formControlName="Nombre" />
+        </mat-form-field>
 
-    <mat-form-field appearance="outline">
-      <mat-label>URL de foto</mat-label>
-      <input matInput formControlName="FotoPerfil">
-    </mat-form-field>
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Apellido</mat-label>
+          <input matInput formControlName="Apellido" />
+        </mat-form-field>
 
-    <button mat-raised-button color="primary" type="submit" [disabled]="guardando">
-      {{ guardando ? 'Guardando...' : 'Agregar Barbero' }}
-    </button>
-  </form>
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Especialidad</mat-label>
+          <input matInput formControlName="Especialidad" />
+        </mat-form-field>
 
-  <table class="tabla-barberos">
-    <thead>
-      <tr><th>Foto</th><th>Nombre</th><th>Apellido</th><th>Especialidad</th><th></th></tr>
-    </thead>
-    <tbody>
-      <tr *ngFor="let b of barberos">
-        <td><img *ngIf="b.FotoPerfil" [src]="b.FotoPerfil" alt="" class="foto-mini"></td>
-        <td>{{ b.Nombre }}</td>
-        <td>{{ b.Apellido }}</td>
-        <td>{{ b.Especialidad }}</td>
-        <td><button mat-stroked-button color="warn" (click)="eliminarBarbero(b.id)">Eliminar</button></td>
-      </tr>
-    </tbody>
-  </table>
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>URL de foto</mat-label>
+          <input matInput formControlName="FotoPerfil" />
+        </mat-form-field>
 
-  <p *ngIf="barberos.length === 0">No hay barberos cargados todavía.</p>
+        <button
+          mat-raised-button
+          color="primary"
+          type="submit"
+          class="btn-submit"
+          [disabled]="guardando"
+        >
+          {{ guardando ? 'Guardando...' : '+ Agregar Barbero' }}
+        </button>
+      </form>
+    </section>
+
+    <section class="card-panel table-panel" *ngIf="barberos.length > 0; else sinBarberos">
+      <div class="table-responsive">
+        <table class="tabla-barberos">
+          <thead>
+            <tr>
+              <th>Foto</th>
+              <th>Nombre</th>
+              <th>Apellido</th>
+              <th>Especialidad</th>
+              <th class="col-acciones">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let b of barberos">
+              <td class="col-foto">
+                <img
+                  *ngIf="b.FotoPerfil"
+                  [src]="b.FotoPerfil"
+                  [alt]="b.Nombre + ' ' + b.Apellido"
+                  class="foto-mini"
+                />
+                <span *ngIf="!b.FotoPerfil" class="foto-placeholder">
+                  {{ (b.Nombre || 'B').charAt(0) | uppercase }}
+                </span>
+              </td>
+              <td class="col-nombre">{{ b.Nombre }}</td>
+              <td class="col-apellido">{{ b.Apellido }}</td>
+              <td class="col-esp">
+                <span class="esp-texto" *ngIf="b.Especialidad">{{ b.Especialidad }}</span>
+                <span class="esp-vacia" *ngIf="!b.Especialidad">—</span>
+              </td>
+              <td class="col-acciones">
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  class="btn-eliminar"
+                  (click)="eliminarBarbero(b.id)"
+                >
+                  Eliminar
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <ng-template #sinBarberos>
+      <div class="card-panel empty-state">
+        <p>No hay barberos cargados todavía.</p>
+      </div>
+    </ng-template>
+  </div>
 </div>

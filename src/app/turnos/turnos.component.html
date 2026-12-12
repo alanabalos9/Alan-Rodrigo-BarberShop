@@ -1,37 +1,74 @@
-<div class="admin-container">
-  <!-- Banner con datos de la API externa del clima (Open-Meteo) -->
-  <div *ngIf="currentTemp !== null" class="alert alert-info py-2 px-3 mb-3 text-center style-weather-banner">
-    <span>🌡️ Clima actual en Avellaneda: <strong>{{ currentTemp }} °C</strong> — ¡Ideal para renovar tu estilo hoy!</span>
+<div class="turnos-page">
+  <div class="turnos-shell">
+    <header class="page-header">
+      <div class="header-left">
+        <a routerLink="/" class="btn-volver">← Volver</a>
+        <div>
+          <span class="eyebrow">Agenda &amp; Solicitudes</span>
+          <h2>Turnos Solicitados</h2>
+          <p class="subtitle">Revisá los turnos agendados, barbero asignado, fecha, hora y gestión rápida.</p>
+        </div>
+      </div>
+
+      <span class="count-pill">
+        {{ turnos.length }} {{ turnos.length === 1 ? 'turno' : 'turnos' }}
+      </span>
+    </header>
+
+    <div *ngIf="currentTemp !== null" class="weather-banner" role="status">
+      <span class="weather-badge">🌡️ Avellaneda · {{ currentTemp }} °C</span>
+      <span class="weather-text">¡Ideal para renovar tu estilo hoy!</span>
+    </div>
+
+    <div *ngIf="errorMensaje" class="mensaje error" role="alert">
+      {{ errorMensaje }}
+    </div>
+
+    <section class="card-panel table-panel" *ngIf="turnos.length > 0; else sinTurnos">
+      <div class="table-responsive">
+        <table class="tabla-turnos">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Barbero</th>
+              <th>Estilo</th>
+              <th>Fecha</th>
+              <th>Hora</th>
+              <th class="col-acciones">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let t of turnos">
+              <td class="col-cliente">{{ t.Nombre }} {{ t.Apellido }}</td>
+              <td class="col-barbero">
+                <span class="barbero-chip">{{ nombreBarbero(t.Barbero) }}</span>
+              </td>
+              <td class="col-servicio">
+                <span class="servicio-tag">{{ t.Servicio }}</span>
+              </td>
+              <td class="col-fecha">{{ t.Fecha }}</td>
+              <td class="col-hora">{{ t.Hora }}</td>
+              <td class="col-acciones">
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  class="btn-cancelar"
+                  (click)="cancelarTurno(t.id)"
+                >
+                  Cancelar
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <ng-template #sinTurnos>
+      <div class="card-panel empty-state">
+        <p>No hay turnos cargados todavía.</p>
+      </div>
+    </ng-template>
   </div>
-
-  <h2>Turnos Solicitados</h2>
-
-  <div *ngIf="errorMensaje" class="mensaje error">{{ errorMensaje }}</div>
-
-  <table class="tabla-turnos">
-    <thead>
-      <tr>
-        <th>Cliente</th>
-        <th>Barbero</th>
-        <th>Estilo</th>
-        <th>Fecha</th>
-        <th>Hora</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr *ngFor="let t of turnos">
-        <td>{{ t.Nombre }} {{ t.Apellido }}</td>
-        <td>{{ nombreBarbero(t.Barbero) }}</td>
-        <td>{{ t.Servicio }}</td>
-        <td>{{ t.Fecha }}</td>
-        <td>{{ t.Hora }}</td>
-        <td>
-          <button mat-stroked-button color="warn" (click)="cancelarTurno(t.id)">Cancelar</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-
-  <p *ngIf="turnos.length === 0">No hay turnos cargados todavía.</p>
 </div>

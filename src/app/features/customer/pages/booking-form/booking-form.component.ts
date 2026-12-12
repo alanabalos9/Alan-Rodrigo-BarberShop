@@ -1,16 +1,19 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule, FormGroup, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { ApiService, Barbero, Turno } from '../../../../services/api.service';
+
 @Component({
   selector: 'app-booking-form',
   standalone: true,
   imports: [
     CommonModule,
+    RouterLink,
     ReactiveFormsModule,
     MatFormFieldModule,
     MatInputModule,
@@ -21,12 +24,11 @@ import { ApiService, Barbero, Turno } from '../../../../services/api.service';
   styleUrls: ['./booking-form.component.scss']
 })
 export class BookingFormComponent implements OnInit {
-
   bookingForm: FormGroup;
 
   barberos: Barbero[] = [];
   servicios: string[] = ['Corte Clásico', 'Corte + Barba', 'Barba', 'Diseño / Fade', 'Corte Niño'];
-  horariosBase: string[] = ['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
+  horariosBase: string[] = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
   horariosDisponibles: string[] = [];
   cargandoHorarios = false;
   turnoConfirmado = false;
@@ -50,9 +52,9 @@ export class BookingFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.apiService.getBarberos().subscribe({
-  next: (data: Barbero[]) => this.barberos = data,
-  error: () => this.errorMensaje = 'No se pudieron cargar los barberos.'
-});
+      next: (data: Barbero[]) => (this.barberos = data),
+      error: () => (this.errorMensaje = 'No se pudieron cargar los barberos.')
+    });
 
     this.bookingForm.get('Barbero')?.valueChanges.subscribe(() => this.actualizarHorariosDisponibles());
     this.bookingForm.get('Fecha')?.valueChanges.subscribe(() => this.actualizarHorariosDisponibles());
@@ -99,7 +101,7 @@ export class BookingFormComponent implements OnInit {
         this.bookingForm.reset();
         this.horariosDisponibles = [];
       },
-      error: () => this.errorMensaje = 'No se pudo guardar el turno. Intentá nuevamente.'
+      error: () => (this.errorMensaje = 'No se pudo guardar el turno. Intentá nuevamente.')
     });
   }
 }

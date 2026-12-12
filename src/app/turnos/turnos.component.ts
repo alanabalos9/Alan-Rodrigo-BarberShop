@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { HttpClient } from '@angular/common/http';
 import { WeatherService } from '../services/weather.service';
@@ -24,7 +25,7 @@ export interface Barbero {
 @Component({
   selector: 'app-turnos',
   standalone: true,
-  imports: [CommonModule, MatButtonModule],
+  imports: [CommonModule, RouterLink, MatButtonModule],
   templateUrl: './turnos.component.html',
   styleUrls: ['./turnos.component.scss']
 })
