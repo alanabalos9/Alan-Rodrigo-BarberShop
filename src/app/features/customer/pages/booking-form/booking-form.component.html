@@ -78,8 +78,17 @@
         </mat-form-field>
 
         <mat-form-field appearance="outline" class="campo">
-          <mat-label>Fecha</mat-label>
-          <input matInput type="date" formControlName="Fecha" [min]="minFecha" />
+          <mat-label>Fecha (dd/mm/aaaa)</mat-label>
+          <input
+            matInput
+            [matDatepicker]="pickerFecha"
+            formControlName="Fecha"
+            [min]="minFechaDate"
+            placeholder="dd/mm/aaaa"
+            (click)="pickerFecha.open()"
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="pickerFecha"></mat-datepicker-toggle>
+          <mat-datepicker #pickerFecha panelClass="dark-datepicker-panel"></mat-datepicker>
         </mat-form-field>
 
         <div class="horarios-box" *ngIf="bookingForm.get('Barbero')?.value && bookingForm.get('Fecha')?.value">

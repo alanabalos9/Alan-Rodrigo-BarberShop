@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, Injectable, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule, FormGroup, FormBuilder, Validators } from '@angular/forms';
@@ -6,7 +6,76 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import {
+  DateAdapter,
+  MAT_DATE_FORMATS,
+  MAT_DATE_LOCALE,
+  MAT_NATIVE_DATE_FORMATS,
+  MatNativeDateModule,
+  NativeDateAdapter
+} from '@angular/material/core';
 import { ApiService, Barbero, Turno } from '../../../../services/api.service';
+
+@Injectable()
+export class EsArDateAdapter extends NativeDateAdapter {
+  override getDayOfWeekNames(style: 'long' | 'short' | 'narrow'): string[] {
+    if (style === 'narrow') {
+      return ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    }
+    if (style === 'short') {
+      return ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    }
+    return ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  }
+
+  override getMonthNames(style: 'long' | 'short' | 'narrow'): string[] {
+    if (style === 'narrow') {
+      return ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    }
+    if (style === 'short') {
+      return ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    }
+    return [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+  }
+
+  override getFirstDayOfWeek(): number {
+    return 1; // Lunes
+  }
+
+  override parse(value: any): Date | null {
+    if (typeof value === 'string') {
+      const limpio = value.trim();
+      const partes = limpio.split('/');
+      if (partes.length === 3) {
+        const dia = Number(partes[0]);
+        const mes = Number(partes[1]) - 1;
+        const anio = Number(partes[2]);
+        if (!Number.isNaN(dia) && !Number.isNaN(mes) && !Number.isNaN(anio) && anio >= 1900) {
+          const fecha = new Date(anio, mes, dia);
+          return fecha.getFullYear() === anio && fecha.getMonth() === mes && fecha.getDate() === dia
+            ? fecha
+            : null;
+        }
+      }
+    }
+    return super.parse(value);
+  }
+
+  override format(date: Date, displayFormat: Object): string {
+    if (!date || Number.isNaN(date.getTime())) return '';
+    if (displayFormat === MAT_NATIVE_DATE_FORMATS.display.dateInput) {
+      const dia = String(date.getDate()).padStart(2, '0');
+      const mes = String(date.getMonth() + 1).padStart(2, '0');
+      const anio = date.getFullYear();
+      return `${dia}/${mes}/${anio}`;
+    }
+    return super.format(date, displayFormat);
+  }
+}
 
 @Component({
   selector: 'app-booking-form',
@@ -18,7 +87,14 @@ import { ApiService, Barbero, Turno } from '../../../../services/api.service';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatButtonModule
+    MatButtonModule,
+    MatDatepickerModule,
+    MatNativeDateModule
+  ],
+  providers: [
+    { provide: MAT_DATE_LOCALE, useValue: 'es-AR' },
+    { provide: DateAdapter, useClass: EsArDateAdapter },
+    { provide: MAT_DATE_FORMATS, useValue: MAT_NATIVE_DATE_FORMATS }
   ],
   templateUrl: './booking-form.component.html',
   styleUrls: ['./booking-form.component.scss']
@@ -38,10 +114,11 @@ export class BookingFormComponent implements OnInit {
   turnoConfirmado = false;
   ultimoTurnoCreado: Turno | null = null;
   errorMensaje = '';
-  minFecha: string;
+  minFechaDate: Date;
 
   constructor(private fb: FormBuilder, private apiService: ApiService) {
-    this.minFecha = new Date().toISOString().split('T')[0];
+    const hoy = new Date();
+    this.minFechaDate = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
 
     this.bookingForm = this.fb.group({
       Nombre: ['', [Validators.required, Validators.minLength(2)]],
@@ -50,7 +127,7 @@ export class BookingFormComponent implements OnInit {
       Telefono: ['', Validators.required],
       Barbero: ['', Validators.required],
       Servicio: ['', Validators.required],
-      Fecha: ['', Validators.required],
+      Fecha: [null, Validators.required],
       Hora: ['', Validators.required]
     });
   }
@@ -65,20 +142,38 @@ export class BookingFormComponent implements OnInit {
     this.bookingForm.get('Fecha')?.valueChanges.subscribe(() => this.actualizarHorariosDisponibles());
   }
 
+  private formatearFechaISO(valor: Date | string | null): string {
+    if (!valor) return '';
+    if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
+      const anio = valor.getFullYear();
+      const mes = String(valor.getMonth() + 1).padStart(2, '0');
+      const dia = String(valor.getDate()).padStart(2, '0');
+      return `${anio}-${mes}-${dia}`;
+    }
+    if (typeof valor === 'string') {
+      return valor.includes('T') ? valor.split('T')[0] : valor.trim();
+    }
+    return '';
+  }
+
   actualizarHorariosDisponibles(): void {
     const barberoId = this.bookingForm.get('Barbero')?.value;
-    const fecha = this.bookingForm.get('Fecha')?.value;
+    const fechaISO = this.formatearFechaISO(this.bookingForm.get('Fecha')?.value);
 
     this.bookingForm.get('Hora')?.setValue('');
     this.horariosDisponibles = [];
 
-    if (!barberoId || !fecha) return;
+    if (!barberoId || !fechaISO) return;
 
     this.cargandoHorarios = true;
     this.apiService.getTurnos().subscribe({
       next: (turnos: Turno[]) => {
         const ocupados = turnos
-          .filter(t => t.Barbero === barberoId && t.Fecha === fecha)
+          .filter(
+            t =>
+              String(t.Barbero) === String(barberoId) &&
+              this.formatearFechaISO(t.Fecha) === fechaISO
+          )
           .map(t => t.Hora);
 
         this.horariosDisponibles = this.horariosBase.filter(h => !ocupados.includes(h));
@@ -99,7 +194,12 @@ export class BookingFormComponent implements OnInit {
 
     this.enviando = true;
     this.errorMensaje = '';
-    const nuevoTurno: Turno = this.bookingForm.value;
+
+    const formVal = this.bookingForm.value;
+    const nuevoTurno: Turno = {
+      ...formVal,
+      Fecha: this.formatearFechaISO(formVal.Fecha)
+    };
 
     this.apiService.crearTurno(nuevoTurno).subscribe({
       next: (creado: Turno) => {

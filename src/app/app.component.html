@@ -21,12 +21,12 @@
               type="button"
               class="user-pill"
               (click)="abrirModalCuenta('usuario')"
-              title="Editar usuario y contraseña"
+              title="Editar correo y contraseña"
             >
-              <span class="avatar">{{ user.nombre.charAt(0) | uppercase }}</span>
+              <span class="avatar">A</span>
               <span class="user-meta">
                 <strong>{{ user.nombre }}</strong>
-                <small>Editar usuario / contraseña</small>
+                <small>{{ user.handle }} · Editar cuenta</small>
               </span>
             </button>
 
@@ -43,6 +43,14 @@
             </button>
           } @else {
             <!-- Sin sesión iniciada -->
+            <button
+              type="button"
+              class="btn-demo-header"
+              (click)="iniciarDemo()"
+            >
+              ⚡ Acceso Demo
+            </button>
+
             <button
               type="button"
               class="btn-primary"
@@ -159,7 +167,6 @@
                     <span class="barbero-chip">
                       Barbero: <strong>{{ turno.barbero }}</strong>
                     </span>
-                    <span class="code-tag">#{{ turno.id }}</span>
                     @if (turno.precio) {
                       <span class="price-tag">${{ turno.precio | number: '1.0-0' }}</span>
                     }
@@ -212,10 +219,20 @@
           <div class="modal-head">
             <div>
               <h2>Iniciar sesión</h2>
-              <p>Accedé con tu cuenta para gestionar barberos y perfil</p>
+              <p>Accedé con tu cuenta o entrá directo con el modo demo</p>
             </div>
             <button type="button" class="close-btn" (click)="cerrarModalLogin()" aria-label="Cerrar">
               ✕
+            </button>
+          </div>
+
+          <div class="demo-banner">
+            <div>
+              <strong>Presentación / Demo rápida</strong>
+              <small>Ingresá como Alan Rodrigo Abalos sin escribir usuario ni clave.</small>
+            </div>
+            <button type="button" class="btn-demo" (click)="iniciarDemo()">
+              ⚡ Entrar en Demo
             </button>
           </div>
 
@@ -230,24 +247,35 @@
                 type="text"
                 name="loginIdentificador"
                 [(ngModel)]="loginIdentificador"
-                placeholder="Ej. alan o admin@barbershop.studio"
+                placeholder="@alanabalos o alan@barbershop.studio"
                 required
               />
             </label>
 
             <label class="field">
               <span>Contraseña</span>
-              <input
-                type="password"
-                name="loginPassword"
-                [(ngModel)]="loginPassword"
-                placeholder="Ingresá tu contraseña"
-                required
-              />
+              <div class="input-password-wrap">
+                <input
+                  [type]="mostrarPasswordLogin() ? 'text' : 'password'"
+                  name="loginPassword"
+                  [(ngModel)]="loginPassword"
+                  placeholder="Ingresá tu contraseña"
+                  required
+                />
+                <button
+                  type="button"
+                  class="eye-btn"
+                  (click)="mostrarPasswordLogin.set(!mostrarPasswordLogin())"
+                  [attr.aria-label]="mostrarPasswordLogin() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  title="{{ mostrarPasswordLogin() ? 'Ocultar contraseña' : 'Mostrar contraseña' }}"
+                >
+                  {{ mostrarPasswordLogin() ? '🙈' : '👁️' }}
+                </button>
+              </div>
             </label>
 
             <p class="helper-note">
-              Contraseña de prueba inicial: <strong>Admin1234</strong>
+              Usuario: <strong>&#64;alanabalos</strong> · Clave inicial: <strong>Admin1234</strong>
             </p>
 
             <div class="modal-footer">
@@ -261,7 +289,7 @@
       </div>
     }
 
-    <!-- Modal pro para editar usuario y contraseña (solo cuando está logueado) -->
+    <!-- Modal pro para editar correo y contraseña (solo cuando está logueado) -->
     @if (estaLogueado() && modalCuentaAbierto()) {
       <div class="modal-backdrop" (click)="cerrarModalCuenta()">
         <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
@@ -282,7 +310,7 @@
               [class.active]="tabCuenta() === 'usuario'"
               (click)="tabCuenta.set('usuario'); mensajeGuardado.set(null); errorCuenta.set(null)"
             >
-              Editar usuario
+              Editar correo
             </button>
             <button
               type="button"
@@ -304,28 +332,29 @@
           @if (tabCuenta() === 'usuario') {
             <form class="modal-form" (ngSubmit)="guardarUsuario()">
               <label class="field">
-                <span>Nombre completo</span>
+                <span>Nombre y apellido (dato real)</span>
                 <input
                   type="text"
                   name="editNombre"
-                  [(ngModel)]="editNombre"
-                  placeholder="Tu nombre"
-                  required
+                  [value]="editNombre"
+                  readonly
+                  disabled
                 />
               </label>
 
               <label class="field">
-                <span>Usuario (&#64;handle)</span>
+                <span>Usuario (&#64;handle real)</span>
                 <input
                   type="text"
                   name="editHandle"
-                  [(ngModel)]="editHandle"
-                  placeholder="&#64;usuario"
+                  [value]="editHandle"
+                  readonly
+                  disabled
                 />
               </label>
 
               <label class="field">
-                <span>Correo electrónico</span>
+                <span>Correo electrónico (editable)</span>
                 <input
                   type="email"
                   name="editEmail"
@@ -335,35 +364,59 @@
                 />
               </label>
 
+              <p class="helper-note">
+                El nombre y usuario son fijos; el correo se guarda en tu navegador.
+              </p>
+
               <div class="modal-footer">
                 <button type="button" class="btn-secondary" (click)="cerrarModalCuenta()">
                   Cancelar
                 </button>
-                <button type="submit" class="btn-primary">Guardar usuario</button>
+                <button type="submit" class="btn-primary">Guardar correo</button>
               </div>
             </form>
           } @else {
             <form class="modal-form" (ngSubmit)="guardarPassword()">
               <label class="field">
                 <span>Contraseña actual</span>
-                <input
-                  type="password"
-                  name="passwordActual"
-                  [(ngModel)]="passwordActual"
-                  placeholder="••••••••"
-                  required
-                />
+                <div class="input-password-wrap">
+                  <input
+                    [type]="mostrarPasswordActual() ? 'text' : 'password'"
+                    name="passwordActual"
+                    [(ngModel)]="passwordActual"
+                    placeholder="Ingresá tu contraseña actual"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="eye-btn"
+                    (click)="mostrarPasswordActual.set(!mostrarPasswordActual())"
+                    [attr.aria-label]="mostrarPasswordActual() ? 'Ocultar contraseña actual' : 'Mostrar contraseña actual'"
+                  >
+                    {{ mostrarPasswordActual() ? '🙈' : '👁️' }}
+                  </button>
+                </div>
               </label>
 
               <label class="field">
                 <span>Nueva contraseña</span>
-                <input
-                  type="password"
-                  name="passwordNueva"
-                  [(ngModel)]="passwordNueva"
-                  placeholder="Mínimo 8 caracteres"
-                  required
-                />
+                <div class="input-password-wrap">
+                  <input
+                    [type]="mostrarPasswordNueva() ? 'text' : 'password'"
+                    name="passwordNueva"
+                    [(ngModel)]="passwordNueva"
+                    placeholder="Mín. 8 caracteres, Mayús, minús y número"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="eye-btn"
+                    (click)="mostrarPasswordNueva.set(!mostrarPasswordNueva())"
+                    [attr.aria-label]="mostrarPasswordNueva() ? 'Ocultar nueva contraseña' : 'Mostrar nueva contraseña'"
+                  >
+                    {{ mostrarPasswordNueva() ? '🙈' : '👁️' }}
+                  </button>
+                </div>
               </label>
 
               <div class="strength-box">
@@ -375,18 +428,43 @@
                     ></span>
                   }
                 </div>
-                <small class="strength-label">Seguridad: {{ fuerzaPassword().texto }}</small>
+                <small class="strength-label">Seguridad: <strong>{{ fuerzaPassword().texto }}</strong></small>
+
+                <ul class="rules-list">
+                  <li [class.ok]="requisitosPassword().longitudOk">
+                    {{ requisitosPassword().longitudOk ? '✓' : '•' }} Mínimo 8 caracteres
+                  </li>
+                  <li [class.ok]="requisitosPassword().mayusculaOk">
+                    {{ requisitosPassword().mayusculaOk ? '✓' : '•' }} Al menos 1 letra mayúscula (A-Z)
+                  </li>
+                  <li [class.ok]="requisitosPassword().minusculaOk">
+                    {{ requisitosPassword().minusculaOk ? '✓' : '•' }} Al menos 1 letra minúscula (a-z)
+                  </li>
+                  <li [class.ok]="requisitosPassword().numeroOk">
+                    {{ requisitosPassword().numeroOk ? '✓' : '•' }} Al menos 1 número (0-9)
+                  </li>
+                </ul>
               </div>
 
               <label class="field">
                 <span>Confirmar nueva contraseña</span>
-                <input
-                  type="password"
-                  name="passwordConfirmar"
-                  [(ngModel)]="passwordConfirmar"
-                  placeholder="Repetí la nueva contraseña"
-                  required
-                />
+                <div class="input-password-wrap">
+                  <input
+                    [type]="mostrarPasswordConfirmar() ? 'text' : 'password'"
+                    name="passwordConfirmar"
+                    [(ngModel)]="passwordConfirmar"
+                    placeholder="Repetí la nueva contraseña"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="eye-btn"
+                    (click)="mostrarPasswordConfirmar.set(!mostrarPasswordConfirmar())"
+                    [attr.aria-label]="mostrarPasswordConfirmar() ? 'Ocultar confirmación' : 'Mostrar confirmación'"
+                  >
+                    {{ mostrarPasswordConfirmar() ? '🙈' : '👁️' }}
+                  </button>
+                </div>
               </label>
 
               <div class="modal-footer">

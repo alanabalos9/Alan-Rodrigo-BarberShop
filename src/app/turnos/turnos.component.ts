@@ -16,10 +16,13 @@ export interface Turno {
 }
 
 export interface Barbero {
-  id: string;
-  nombre: string;
-  apellido: string;
-  especialidad: string;
+  id?: string;
+  Nombre?: string;
+  Apellido?: string;
+  nombre?: string;
+  apellido?: string;
+  especialidad?: string;
+  Especialidad?: string;
 }
 
 @Component({
@@ -84,15 +87,23 @@ export class TurnosComponent implements OnInit {
     // Primero cargamos los barberos para armar el mapa de IDs a Nombres
     this.http.get<Barbero[]>(`${this.apiUrl}/Barberos`).subscribe({
       next: (barberos) => {
-        barberos.forEach(b => {
-          this.barberosMap[b.id] = `${b.nombre} ${b.apellido}`;
+        const mapa: { [key: string]: string } = {};
+        barberos.forEach((b) => {
+          if (b.id !== undefined && b.id !== null) {
+            const nombre = (b.Nombre ?? b.nombre ?? '').trim();
+            const apellido = (b.Apellido ?? b.apellido ?? '').trim();
+            const nombreCompleto = `${nombre} ${apellido}`.trim();
+            if (nombreCompleto) {
+              mapa[String(b.id)] = nombreCompleto;
+            }
+          }
         });
-        // Luego cargamos los turnos
+        this.barberosMap = mapa;
         this.cargarTurnos();
       },
       error: (err) => {
         console.error('Error al cargar barberos', err);
-        this.cargarTurnos(); // Intentamos cargar turnos igual
+        this.cargarTurnos();
       }
     });
   }
@@ -100,7 +111,7 @@ export class TurnosComponent implements OnInit {
   cargarTurnos(): void {
     this.http.get<Turno[]>(`${this.apiUrl}/Turnos`).subscribe({
       next: (data) => {
-        this.turnos = data.map(t => ({
+        this.turnos = data.map((t) => ({
           ...t,
           Hora: this.normalizarHora(t.Hora)
         }));
@@ -114,15 +125,18 @@ export class TurnosComponent implements OnInit {
   }
 
   nombreBarbero(barberoId: string): string {
-    return this.barberosMap[barberoId] || barberoId;
+    const clave = String(barberoId ?? '').trim();
+    if (!clave || clave === 'undefined' || clave === 'null') {
+      return 'Sin asignar';
+    }
+    return this.barberosMap[clave] || clave;
   }
 
   cancelarTurno(id: string): void {
     if (confirm('¿Estás seguro de que deseas cancelar este turno?')) {
       this.http.delete(`${this.apiUrl}/Turnos/${id}`).subscribe({
         next: () => {
-          // Filtramos localmente para actualizar la vista al instante
-          this.turnos = this.turnos.filter(t => t.id !== id);
+          this.turnos = this.turnos.filter((t) => t.id !== id);
         },
         error: (err) => {
           console.error('Error al eliminar el turno', err);

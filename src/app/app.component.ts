@@ -26,6 +26,23 @@ export interface UsuarioSesion {
   rol: string;
 }
 
+interface EstadoPersistidoCuenta {
+  email: string;
+  password: string;
+  sesionActiva: boolean;
+}
+
+const STORAGE_KEY_CUENTA = 'barbershop_studio_cuenta_v1';
+
+const PERFIL_REAL: Readonly<{ nombre: string; handle: string; rol: string }> = {
+  nombre: 'Alan Rodrigo Abalos',
+  handle: '@alanabalos',
+  rol: 'Administrador de Barbería'
+};
+
+const PASSWORD_INICIAL = 'Admin1234';
+const EMAIL_INICIAL = 'alan@barbershop.studio';
+
 const PRECIOS_SERVICIO: Record<string, number> = {
   'corte clásico': 11500,
   'corte clasico': 11500,
@@ -112,16 +129,20 @@ export class AppComponent implements OnInit {
   readonly filtroBarbero = signal<string>('Todos');
   readonly busqueda = signal<string>('');
 
-  // Sesión de usuario: arranca sin nadie logueado
+  // Estado persistente de correo y contraseña
+  private correoGuardado = EMAIL_INICIAL;
+  private passwordGuardada = PASSWORD_INICIAL;
+
+  // Sesión de usuario
   readonly usuarioActual = signal<UsuarioSesion | null>(null);
   readonly estaLogueado = computed(() => this.usuarioActual() !== null);
 
   // Modal de inicio de sesión
   readonly modalLoginAbierto = signal<boolean>(false);
   readonly errorLogin = signal<string | null>(null);
+  readonly mostrarPasswordLogin = signal<boolean>(false);
   loginIdentificador = '';
   loginPassword = '';
-  private passwordGuardada = 'Admin1234';
 
   // Modal / panel de edición de usuario y contraseña
   readonly modalCuentaAbierto = signal<boolean>(false);
@@ -129,10 +150,15 @@ export class AppComponent implements OnInit {
   readonly mensajeGuardado = signal<string | null>(null);
   readonly errorCuenta = signal<string | null>(null);
 
-  // Campos del formulario de edición
-  editNombre = '';
-  editHandle = '';
-  editEmail = '';
+  // Visibilidad de contraseñas en el modal de cuenta
+  readonly mostrarPasswordActual = signal<boolean>(false);
+  readonly mostrarPasswordNueva = signal<boolean>(false);
+  readonly mostrarPasswordConfirmar = signal<boolean>(false);
+
+  // Campos del formulario de edición (nombre y handle son fijos; solo correo editable)
+  editNombre = PERFIL_REAL.nombre;
+  editHandle = PERFIL_REAL.handle;
+  editEmail = EMAIL_INICIAL;
 
   // Campos de cambio de contraseña
   passwordActual = '';
@@ -167,19 +193,51 @@ export class AppComponent implements OnInit {
     () => this.turnos().filter(t => t.estado === 'Completado').length
   );
 
-  readonly fuerzaPassword = computed(() => {
-    const p = this.passwordNueva;
-    if (!p) return { nivel: 0, texto: 'Ingresá una contraseña', clase: '' };
-    let puntos = 0;
-    if (p.length >= 8) puntos++;
-    if (/[A-Z]/.test(p)) puntos++;
-    if (/[0-9]/.test(p)) puntos++;
-    if (/[^A-Za-z0-9]/.test(p)) puntos++;
+  // Evaluación en tiempo real de requisitos obligatorios de contraseña
+  readonly requisitosPassword = computed(() => {
+    const p = this.passwordNueva || '';
+    const longitudOk = p.length >= 8;
+    const mayusculaOk = /[A-Z]/.test(p);
+    const minusculaOk = /[a-z]/.test(p);
+    const numeroOk = /[0-9]/.test(p);
+    const especialOk = /[^A-Za-z0-9]/.test(p);
 
-    if (puntos <= 1) return { nivel: 1, texto: 'Débil', clase: 'weak' };
-    if (puntos <= 2) return { nivel: 2, texto: 'Media', clase: 'medium' };
-    if (puntos === 3) return { nivel: 3, texto: 'Fuerte', clase: 'strong' };
-    return { nivel: 4, texto: 'Muy segura', clase: 'very-strong' };
+    const obligatoriosCumplidos =
+      Number(longitudOk) +
+      Number(mayusculaOk) +
+      Number(minusculaOk) +
+      Number(numeroOk);
+
+    return {
+      longitudOk,
+      mayusculaOk,
+      minusculaOk,
+      numeroOk,
+      especialOk,
+      obligatoriosCumplidos,
+      valida: obligatoriosCumplidos === 4
+    };
+  });
+
+  readonly fuerzaPassword = computed(() => {
+    const p = this.passwordNueva || '';
+    if (!p) {
+      return { nivel: 0, texto: 'Sin ingresar', clase: '' };
+    }
+
+    const req = this.requisitosPassword();
+    if (!req.valida) {
+      if (req.obligatoriosCumplidos <= 1) {
+        return { nivel: 1, texto: 'Débil (faltan requisitos)', clase: 'weak' };
+      }
+      return { nivel: 2, texto: 'Incompleta (falta mayúscula, minúscula o número)', clase: 'medium' };
+    }
+
+    if (req.especialOk && p.length >= 10) {
+      return { nivel: 4, texto: 'Muy segura', clase: 'very-strong' };
+    }
+
+    return { nivel: 3, texto: 'Fuerte (cumple todo)', clase: 'strong' };
   });
 
   readonly turnosFiltrados = computed(() => {
@@ -202,6 +260,7 @@ export class AppComponent implements OnInit {
   });
 
   constructor() {
+    this.cargarEstadoPersistido();
     this.urlActual.set(this.router.url || '/');
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
@@ -218,6 +277,49 @@ export class AppComponent implements OnInit {
     const ordenados = [...TURNOS_HOY].sort((a, b) => a.hora.localeCompare(b.hora));
     this.turnos.set(ordenados);
     this.sincronizarTurnosDesdeApi();
+  }
+
+  private cargarEstadoPersistido(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_CUENTA);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<EstadoPersistidoCuenta>;
+      if (parsed.email && typeof parsed.email === 'string') {
+        this.correoGuardado = parsed.email.trim() || EMAIL_INICIAL;
+      }
+      if (parsed.password && typeof parsed.password === 'string') {
+        this.passwordGuardada = parsed.password;
+      }
+      this.editEmail = this.correoGuardado;
+
+      if (parsed.sesionActiva) {
+        this.usuarioActual.set(this.construirUsuarioReal());
+      }
+    } catch {
+      // Si localStorage no está disponible, se usan los valores por defecto
+    }
+  }
+
+  private guardarEstadoPersistido(sesionActiva: boolean): void {
+    try {
+      const payload: EstadoPersistidoCuenta = {
+        email: this.correoGuardado,
+        password: this.passwordGuardada,
+        sesionActiva
+      };
+      localStorage.setItem(STORAGE_KEY_CUENTA, JSON.stringify(payload));
+    } catch {
+      // Ignorar errores de cuota o modo privado restrictivo
+    }
+  }
+
+  private construirUsuarioReal(): UsuarioSesion {
+    return {
+      nombre: PERFIL_REAL.nombre,
+      handle: PERFIL_REAL.handle,
+      email: this.correoGuardado,
+      rol: PERFIL_REAL.rol
+    };
   }
 
   private normalizarHora(horaRaw?: string): string {
@@ -321,9 +423,10 @@ export class AppComponent implements OnInit {
     );
   }
 
-  // --- Login y cierre de sesión ---
+  // --- Login, Acceso Demo y cierre de sesión ---
   abrirModalLogin(): void {
     this.errorLogin.set(null);
+    this.mostrarPasswordLogin.set(false);
     this.loginIdentificador = '';
     this.loginPassword = '';
     this.modalLoginAbierto.set(true);
@@ -333,9 +436,17 @@ export class AppComponent implements OnInit {
     this.modalLoginAbierto.set(false);
   }
 
+  iniciarDemo(): void {
+    this.errorLogin.set(null);
+    const usuarioDemo = this.construirUsuarioReal();
+    this.usuarioActual.set(usuarioDemo);
+    this.guardarEstadoPersistido(true);
+    this.modalLoginAbierto.set(false);
+  }
+
   iniciarSesion(): void {
     this.errorLogin.set(null);
-    const id = this.loginIdentificador.trim();
+    const id = this.loginIdentificador.trim().toLowerCase();
     const pass = this.loginPassword;
 
     if (!id || !pass) {
@@ -343,40 +454,52 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    if (pass !== this.passwordGuardada) {
-      this.errorLogin.set('Contraseña incorrecta. Probá con "Admin1234" o la contraseña actualizada.');
+    const identificadoresValidos = new Set([
+      'alanabalos',
+      '@alanabalos',
+      this.correoGuardado.toLowerCase(),
+      PERFIL_REAL.nombre.toLowerCase()
+    ]);
+
+    if (!identificadoresValidos.has(id)) {
+      this.errorLogin.set(
+        `Usuario o correo no reconocido. Usá ${PERFIL_REAL.handle} o ${this.correoGuardado}, o tocá "Acceso Demo".`
+      );
       return;
     }
 
-    const baseNombre = id.includes('@') ? id.split('@')[0] : id;
-    const handleLimpio = baseNombre.toLowerCase().replace(/[^a-z0-9._]/g, '') || 'usuario';
+    if (pass !== this.passwordGuardada) {
+      this.errorLogin.set(
+        `Contraseña incorrecta. Probá con "${this.passwordGuardada}" o tocá "Acceso Demo".`
+      );
+      return;
+    }
 
-    this.usuarioActual.set({
-      nombre: baseNombre,
-      handle: id.startsWith('@') ? id : `@${handleLimpio}`,
-      email: id.includes('@') ? id : `${handleLimpio}@barbershop.studio`,
-      rol: 'Administrador de Barbería'
-    });
-
+    this.usuarioActual.set(this.construirUsuarioReal());
+    this.guardarEstadoPersistido(true);
     this.modalLoginAbierto.set(false);
   }
 
   cerrarSesion(): void {
     this.usuarioActual.set(null);
     this.modalCuentaAbierto.set(false);
+    this.guardarEstadoPersistido(false);
   }
 
-  // --- Edición de usuario y contraseña (solo estando logueado) ---
+  // --- Edición de correo y contraseña (solo estando logueado) ---
   abrirModalCuenta(tab: 'usuario' | 'password' = 'usuario'): void {
     const user = this.usuarioActual();
     if (!user) return;
 
-    this.editNombre = user.nombre;
-    this.editHandle = user.handle;
-    this.editEmail = user.email;
+    this.editNombre = PERFIL_REAL.nombre;
+    this.editHandle = PERFIL_REAL.handle;
+    this.editEmail = this.correoGuardado;
     this.passwordActual = '';
     this.passwordNueva = '';
     this.passwordConfirmar = '';
+    this.mostrarPasswordActual.set(false);
+    this.mostrarPasswordNueva.set(false);
+    this.mostrarPasswordConfirmar.set(false);
     this.mensajeGuardado.set(null);
     this.errorCuenta.set(null);
     this.tabCuenta.set(tab);
@@ -394,19 +517,20 @@ export class AppComponent implements OnInit {
     this.errorCuenta.set(null);
     this.mensajeGuardado.set(null);
 
-    if (!this.editNombre.trim() || !this.editEmail.trim()) {
-      this.errorCuenta.set('Completá el nombre y el correo del usuario.');
+    const emailLimpio = this.editEmail.trim();
+    const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpio);
+
+    if (!emailLimpio || !emailValido) {
+      this.errorCuenta.set('Ingresá un correo electrónico válido.');
       return;
     }
 
-    this.usuarioActual.set({
-      ...user,
-      nombre: this.editNombre.trim(),
-      handle: this.editHandle.trim() || user.handle,
-      email: this.editEmail.trim()
-    });
+    this.correoGuardado = emailLimpio;
+    this.editEmail = emailLimpio;
+    this.usuarioActual.set(this.construirUsuarioReal());
+    this.guardarEstadoPersistido(true);
 
-    this.mensajeGuardado.set('Datos del usuario actualizados correctamente.');
+    this.mensajeGuardado.set('Correo electrónico guardado en el navegador correctamente.');
   }
 
   guardarPassword(): void {
@@ -417,19 +541,25 @@ export class AppComponent implements OnInit {
       this.errorCuenta.set('La contraseña actual no es correcta.');
       return;
     }
-    if (this.passwordNueva.length < 8) {
-      this.errorCuenta.set('La nueva contraseña debe tener al menos 8 caracteres.');
+
+    const req = this.requisitosPassword();
+    if (!req.valida) {
+      this.errorCuenta.set(
+        'La nueva contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula y un número.'
+      );
       return;
     }
+
     if (this.passwordNueva !== this.passwordConfirmar) {
       this.errorCuenta.set('La confirmación no coincide con la nueva contraseña.');
       return;
     }
 
     this.passwordGuardada = this.passwordNueva;
+    this.guardarEstadoPersistido(true);
     this.passwordActual = '';
     this.passwordNueva = '';
     this.passwordConfirmar = '';
-    this.mensajeGuardado.set('Contraseña actualizada con éxito.');
+    this.mensajeGuardado.set('Contraseña actualizada y guardada en el navegador.');
   }
 }
