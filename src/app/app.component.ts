@@ -26,9 +26,19 @@ export interface UsuarioSesion {
   rol: string;
 }
 
+const PRECIOS_SERVICIO: Record<string, number> = {
+  'corte clásico': 11500,
+  'corte clasico': 11500,
+  'corte + barba': 15500,
+  'corte pelo + barba': 15500,
+  'barba': 10000,
+  'diseño / fade': 13500,
+  'corte niño': 10500
+};
+
 const TURNOS_HOY: TurnoDia[] = [
   {
-    id: 'TRN-01',
+    id: '1',
     hora: '09:30',
     cliente: 'Martín Gómez',
     servicio: 'Corte Fade + Perfilado de Barba',
@@ -39,7 +49,7 @@ const TURNOS_HOY: TurnoDia[] = [
     estado: 'Completado'
   },
   {
-    id: 'TRN-02',
+    id: '2',
     hora: '10:30',
     cliente: 'Nicolás Pereyra',
     servicio: 'Corte Clásico a Tijera',
@@ -50,7 +60,7 @@ const TURNOS_HOY: TurnoDia[] = [
     estado: 'En silla'
   },
   {
-    id: 'TRN-03',
+    id: '3',
     hora: '11:30',
     cliente: 'Federico Sosa',
     servicio: 'Ritual de Barba + Toalla Caliente',
@@ -61,7 +71,7 @@ const TURNOS_HOY: TurnoDia[] = [
     estado: 'Confirmado'
   },
   {
-    id: 'TRN-04',
+    id: '4',
     hora: '13:00',
     cliente: 'Tomás Benítez',
     servicio: 'Combo Corte + Barba Premium',
@@ -72,7 +82,7 @@ const TURNOS_HOY: TurnoDia[] = [
     estado: 'Confirmado'
   },
   {
-    id: 'TRN-05',
+    id: '5',
     hora: '15:00',
     cliente: 'Julián Castro',
     servicio: 'Skin Fade + Styling',
@@ -232,6 +242,23 @@ export class AppComponent implements OnInit {
     return '09:00';
   }
 
+  private calcularPrecioServicio(servicioRaw?: string): number {
+    const clave = (servicioRaw || '').trim().toLowerCase();
+    if (PRECIOS_SERVICIO[clave]) {
+      return PRECIOS_SERVICIO[clave];
+    }
+    if (clave.includes('combo') || (clave.includes('corte') && clave.includes('barba'))) {
+      return 16000;
+    }
+    if (clave.includes('fade') || clave.includes('diseño')) {
+      return 13500;
+    }
+    if (clave.includes('barba')) {
+      return 10000;
+    }
+    return 12000;
+  }
+
   private sincronizarTurnosDesdeApi(): void {
     this.apiService.getBarberos().subscribe({
       next: (barberos: Barbero[]) => {
@@ -254,13 +281,14 @@ export class AppComponent implements OnInit {
     this.apiService.getTurnos().subscribe({
       next: (remotos: Turno[]) => {
         const mapeados: TurnoDia[] = remotos.map((t, index) => ({
-          id: t.id ? `API-${t.id}` : `API-${index + 1}`,
+          id: t.id ? String(t.id) : String(index + 100),
           hora: this.normalizarHora(t.Hora),
           cliente: `${t.Nombre || ''} ${t.Apellido || ''}`.trim() || 'Cliente',
           servicio: t.Servicio || 'Servicio de barbería',
           barbero: this.barberosMap[String(t.Barbero)] || t.Barbero || 'Barbero',
           silla: `Silla ${((index % 3) + 1).toString().padStart(2, '0')}`,
           duracionMin: 40,
+          precio: this.calcularPrecioServicio(t.Servicio),
           estado: 'Pendiente'
         }));
 
