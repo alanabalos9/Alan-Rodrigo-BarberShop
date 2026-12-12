@@ -1,3 +1,103 @@
+:root {
+  --studio-bg: #090b10;
+  --studio-glass: rgba(17, 22, 34, 0.72);
+  --studio-glass-hover: rgba(22, 29, 46, 0.84);
+  --studio-input: rgba(13, 17, 26, 0.82);
+  --studio-border: rgba(255, 255, 255, 0.14);
+  --studio-border-bright: rgba(255, 255, 255, 0.28);
+  --studio-gold: #f59e0b;
+  --studio-gold-bright: #fbbf24;
+  --studio-text: #f8fafc;
+  --studio-muted: #cbd5e1;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--studio-bg);
+  color: var(--studio-text);
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/ar-barber.jpeg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.58;
+  filter: brightness(1.06) saturate(1.15);
+}
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 11, 16, 0.36) 0%,
+    rgba(9, 11, 16, 0.52) 55%,
+    rgba(9, 11, 16, 0.68) 100%
+  );
+}
+
+app-root,
+.studio-shell,
+.barberos-page,
+.booking-page,
+.turnos-page {
+  position: relative;
+  z-index: 2;
+}
+
+.studio-shell {
+  background-color: transparent !important;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+/* Unifica brillo, contraste y efecto vidrio en las vistas secundarias */
+.barberos-page,
+.booking-page,
+.turnos-page {
+  min-height: 100vh;
+  background: transparent !important;
+  color: var(--studio-text) !important;
+}
+
+.barberos-page .card-panel,
+.barberos-page .panel-card,
+.barberos-page .table-card,
+.booking-page .card-panel,
+.booking-page .panel-card,
+.turnos-page .card-panel,
+.turnos-page .panel-card,
+.turnos-page .table-card {
+  background: var(--studio-glass) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border: 1px solid var(--studio-border) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36) !important;
+}
+
+.barberos-page .card-panel:hover,
+.booking-page .card-panel:hover,
+.turnos-page .card-panel:hover {
+  background: var(--studio-glass-hover) !important;
+  border-color: var(--studio-border-bright) !important;
+}
+
 /* Calendario oscuro sólido (MatDatepicker) */
 .dark-datepicker-panel.mat-datepicker-content,
 .mat-datepicker-content {
