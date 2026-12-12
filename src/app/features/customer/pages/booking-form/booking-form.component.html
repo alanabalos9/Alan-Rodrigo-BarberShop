@@ -12,10 +12,23 @@
     </header>
 
     <div *ngIf="turnoConfirmado" class="mensaje exito" role="status">
-      <span>¡Turno confirmado con éxito! Te esperamos.</span>
-      <button type="button" class="btn-secondary" (click)="turnoConfirmado = false">
-        Solicitar otro turno
-      </button>
+      <div>
+        <div>¡Turno confirmado con éxito! Te esperamos.</div>
+        <small *ngIf="ultimoTurnoCreado">
+          {{ ultimoTurnoCreado.Nombre }} {{ ultimoTurnoCreado.Apellido }} ·
+          {{ ultimoTurnoCreado.Servicio }} ·
+          {{ ultimoTurnoCreado.Fecha }} a las {{ ultimoTurnoCreado.Hora }}
+          <span *ngIf="nombreBarberoSeleccionado(ultimoTurnoCreado.Barbero)">
+            ({{ nombreBarberoSeleccionado(ultimoTurnoCreado.Barbero) }})
+          </span>
+        </small>
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a routerLink="/turnos" class="btn-secondary" style="text-decoration: none;">Ver turnos</a>
+        <button type="button" class="btn-secondary" (click)="turnoConfirmado = false">
+          Solicitar otro turno
+        </button>
+      </div>
     </div>
 
     <div *ngIf="errorMensaje" class="mensaje error" role="alert">
@@ -96,9 +109,9 @@
           color="primary"
           type="submit"
           class="btn-confirmar"
-          [disabled]="bookingForm.invalid"
+          [disabled]="bookingForm.invalid || enviando"
         >
-          Confirmar Turno
+          {{ enviando ? 'Confirmando...' : 'Confirmar Turno' }}
         </button>
       </form>
     </section>

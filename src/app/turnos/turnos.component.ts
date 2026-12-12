@@ -58,6 +58,28 @@ export class TurnosComponent implements OnInit {
     this.cargarBarberosYTurnos();
   }
 
+  private normalizarHora(horaRaw?: string): string {
+    const valor = (horaRaw || '').trim();
+    if (!valor) return '09:00';
+
+    if (valor.includes(':')) {
+      const [h, m] = valor.split(':');
+      return `${h.padStart(2, '0')}:${(m || '00').padStart(2, '0')}`;
+    }
+
+    const matchNumero = valor.match(/\d+/);
+    if (matchNumero) {
+      const num = Number(matchNumero[0]);
+      if (!Number.isNaN(num)) {
+        const horaAjustada = num >= 1 && num <= 7 ? num + 12 : num;
+        const clamped = Math.min(Math.max(horaAjustada, 0), 23);
+        return `${String(clamped).padStart(2, '0')}:00`;
+      }
+    }
+
+    return '09:00';
+  }
+
   cargarBarberosYTurnos(): void {
     // Primero cargamos los barberos para armar el mapa de IDs a Nombres
     this.http.get<Barbero[]>(`${this.apiUrl}/Barberos`).subscribe({
@@ -78,7 +100,10 @@ export class TurnosComponent implements OnInit {
   cargarTurnos(): void {
     this.http.get<Turno[]>(`${this.apiUrl}/Turnos`).subscribe({
       next: (data) => {
-        this.turnos = data;
+        this.turnos = data.map(t => ({
+          ...t,
+          Hora: this.normalizarHora(t.Hora)
+        }));
         this.errorMensaje = '';
       },
       error: (err) => {

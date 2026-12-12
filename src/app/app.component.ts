@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { ApiService, Barbero, Turno } from './services/api.service';
 
 export type EstadoTurno = 'Confirmado' | 'En silla' | 'Pendiente' | 'Completado';
 
@@ -92,7 +93,9 @@ const TURNOS_HOY: TurnoDia[] = [
 })
 export class AppComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly apiService = inject(ApiService);
   private readonly turnos = signal<TurnoDia[]>([]);
+  private barberosMap: Record<string, string> = {};
 
   readonly urlActual = signal<string>('/');
   readonly filtroEstado = signal<'Todos' | EstadoTurno>('Todos');
@@ -192,12 +195,84 @@ export class AppComponent implements OnInit {
     this.urlActual.set(this.router.url || '/');
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe(e => this.urlActual.set(e.urlAfterRedirects));
+      .subscribe(e => {
+        this.urlActual.set(e.urlAfterRedirects);
+        const ruta = e.urlAfterRedirects.split('?')[0];
+        if (ruta === '' || ruta === '/') {
+          this.sincronizarTurnosDesdeApi();
+        }
+      });
   }
 
   ngOnInit(): void {
     const ordenados = [...TURNOS_HOY].sort((a, b) => a.hora.localeCompare(b.hora));
     this.turnos.set(ordenados);
+    this.sincronizarTurnosDesdeApi();
+  }
+
+  private normalizarHora(horaRaw?: string): string {
+    const valor = (horaRaw || '').trim();
+    if (!valor) return '09:00';
+
+    if (valor.includes(':')) {
+      const [h, m] = valor.split(':');
+      return `${h.padStart(2, '0')}:${(m || '00').padStart(2, '0')}`;
+    }
+
+    const matchNumero = valor.match(/\d+/);
+    if (matchNumero) {
+      const num = Number(matchNumero[0]);
+      if (!Number.isNaN(num)) {
+        const horaAjustada = num >= 1 && num <= 7 ? num + 12 : num;
+        const clamped = Math.min(Math.max(horaAjustada, 0), 23);
+        return `${String(clamped).padStart(2, '0')}:00`;
+      }
+    }
+
+    return '09:00';
+  }
+
+  private sincronizarTurnosDesdeApi(): void {
+    this.apiService.getBarberos().subscribe({
+      next: (barberos: Barbero[]) => {
+        const mapa: Record<string, string> = {};
+        barberos.forEach(b => {
+          if (b.id) {
+            mapa[String(b.id)] = `${b.Nombre} ${b.Apellido}`.trim();
+          }
+        });
+        this.barberosMap = mapa;
+        this.cargarTurnosApi();
+      },
+      error: () => {
+        this.cargarTurnosApi();
+      }
+    });
+  }
+
+  private cargarTurnosApi(): void {
+    this.apiService.getTurnos().subscribe({
+      next: (remotos: Turno[]) => {
+        const mapeados: TurnoDia[] = remotos.map((t, index) => ({
+          id: t.id ? `API-${t.id}` : `API-${index + 1}`,
+          hora: this.normalizarHora(t.Hora),
+          cliente: `${t.Nombre || ''} ${t.Apellido || ''}`.trim() || 'Cliente',
+          servicio: t.Servicio || 'Servicio de barbería',
+          barbero: this.barberosMap[String(t.Barbero)] || t.Barbero || 'Barbero',
+          silla: `Silla ${((index % 3) + 1).toString().padStart(2, '0')}`,
+          duracionMin: 40,
+          estado: 'Pendiente'
+        }));
+
+        const combinados = [...TURNOS_HOY, ...mapeados].sort((a, b) =>
+          a.hora.localeCompare(b.hora)
+        );
+        this.turnos.set(combinados);
+      },
+      error: () => {
+        // Si falla la red, mantiene los turnos locales ya cargados
+      }
+    });
   }
 
   setFiltroEstado(estado: 'Todos' | EstadoTurno): void {
@@ -323,7 +398,6 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    // Acá podés conectar tu servicio de autenticación/backend si lo tenés listo
     this.passwordGuardada = this.passwordNueva;
     this.passwordActual = '';
     this.passwordNueva = '';

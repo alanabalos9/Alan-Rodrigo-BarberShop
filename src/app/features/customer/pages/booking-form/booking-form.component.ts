@@ -28,10 +28,15 @@ export class BookingFormComponent implements OnInit {
 
   barberos: Barbero[] = [];
   servicios: string[] = ['Corte Clásico', 'Corte + Barba', 'Barba', 'Diseño / Fade', 'Corte Niño'];
-  horariosBase: string[] = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+  horariosBase: string[] = [
+    '09:00', '10:00', '11:00', '12:00', '13:00',
+    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'
+  ];
   horariosDisponibles: string[] = [];
   cargandoHorarios = false;
+  enviando = false;
   turnoConfirmado = false;
+  ultimoTurnoCreado: Turno | null = null;
   errorMensaje = '';
   minFecha: string;
 
@@ -87,21 +92,33 @@ export class BookingFormComponent implements OnInit {
   }
 
   onSubmit(): void {
-    if (this.bookingForm.invalid) {
+    if (this.bookingForm.invalid || this.enviando) {
       this.bookingForm.markAllAsTouched();
       return;
     }
 
+    this.enviando = true;
+    this.errorMensaje = '';
     const nuevoTurno: Turno = this.bookingForm.value;
 
     this.apiService.crearTurno(nuevoTurno).subscribe({
-      next: () => {
+      next: (creado: Turno) => {
+        this.ultimoTurnoCreado = creado || nuevoTurno;
         this.turnoConfirmado = true;
-        this.errorMensaje = '';
+        this.enviando = false;
         this.bookingForm.reset();
         this.horariosDisponibles = [];
       },
-      error: () => (this.errorMensaje = 'No se pudo guardar el turno. Intentá nuevamente.')
+      error: () => {
+        this.errorMensaje = 'No se pudo guardar el turno. Intentá nuevamente.';
+        this.enviando = false;
+      }
     });
+  }
+
+  nombreBarberoSeleccionado(barberoId?: string): string {
+    if (!barberoId) return '';
+    const encontrado = this.barberos.find(b => String(b.id) === String(barberoId));
+    return encontrado ? `${encontrado.Nombre} ${encontrado.Apellido}` : barberoId;
   }
 }
