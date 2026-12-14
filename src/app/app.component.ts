@@ -33,6 +33,7 @@ interface EstadoPersistidoCuenta {
 }
 
 const STORAGE_KEY_CUENTA = 'barbershop_studio_cuenta_v1';
+const STORAGE_KEY_ESTADOS = 'barbershop_studio_estados_turnos_v1';
 
 const PERFIL_REAL: Readonly<{ nombre: string; handle: string; rol: string }> = {
   nombre: 'Alan Rodrigo Abalos',
@@ -123,6 +124,9 @@ export class AppComponent implements OnInit {
   private readonly apiService = inject(ApiService);
   private readonly turnos = signal<TurnoDia[]>([]);
   private barberosMap: Record<string, string> = {};
+  private estadosGuardados: Record<string, EstadoTurno> = {};
+  private readonly ultimaAccionPorTurno = new Map<string, number>();
+  private inicializado = false;
 
   readonly urlActual = signal<string>('/');
   readonly filtroEstado = signal<'Todos' | EstadoTurno>('Todos');
@@ -261,22 +265,64 @@ export class AppComponent implements OnInit {
 
   constructor() {
     this.cargarEstadoPersistido();
+    this.cargarEstadosTurnosPersistidos();
     this.urlActual.set(this.router.url || '/');
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe(e => {
         this.urlActual.set(e.urlAfterRedirects);
         const ruta = e.urlAfterRedirects.split('?')[0];
-        if (ruta === '' || ruta === '/') {
+        if (this.inicializado && (ruta === '' || ruta === '/')) {
           this.sincronizarTurnosDesdeApi();
         }
       });
   }
 
   ngOnInit(): void {
-    const ordenados = [...TURNOS_HOY].sort((a, b) => a.hora.localeCompare(b.hora));
+    const listaBase = TURNOS_HOY.map(t => ({
+      ...t,
+      estado: this.estadosGuardados[t.id] ?? t.estado
+    }));
+    const ordenados = listaBase.sort((a, b) => a.hora.localeCompare(b.hora));
     this.turnos.set(ordenados);
+    this.inicializado = true;
     this.sincronizarTurnosDesdeApi();
+  }
+
+  private puedeProcesarAccionTurno(id: string): boolean {
+    const ahora = Date.now();
+    const anterior = this.ultimaAccionPorTurno.get(id) ?? 0;
+    if (ahora - anterior < 250) {
+      return false;
+    }
+    this.ultimaAccionPorTurno.set(id, ahora);
+    return true;
+  }
+
+  private cargarEstadosTurnosPersistidos(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_ESTADOS);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, EstadoTurno>;
+      if (parsed && typeof parsed === 'object') {
+        this.estadosGuardados = parsed;
+      }
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  private guardarEstadosTurnosPersistidos(lista: TurnoDia[]): void {
+    try {
+      const mapa: Record<string, EstadoTurno> = {};
+      lista.forEach(t => {
+        mapa[t.id] = t.estado;
+      });
+      this.estadosGuardados = mapa;
+      localStorage.setItem(STORAGE_KEY_ESTADOS, JSON.stringify(mapa));
+    } catch {
+      // Ignorar errores de cuota o modo privado
+    }
   }
 
   private cargarEstadoPersistido(): void {
@@ -382,19 +428,27 @@ export class AppComponent implements OnInit {
   private cargarTurnosApi(): void {
     this.apiService.getTurnos().subscribe({
       next: (remotos: Turno[]) => {
-        const mapeados: TurnoDia[] = remotos.map((t, index) => ({
-          id: t.id ? String(t.id) : String(index + 100),
-          hora: this.normalizarHora(t.Hora),
-          cliente: `${t.Nombre || ''} ${t.Apellido || ''}`.trim() || 'Cliente',
-          servicio: t.Servicio || 'Servicio de barbería',
-          barbero: this.barberosMap[String(t.Barbero)] || t.Barbero || 'Barbero',
-          silla: `Silla ${((index % 3) + 1).toString().padStart(2, '0')}`,
-          duracionMin: 40,
-          precio: this.calcularPrecioServicio(t.Servicio),
-          estado: 'Pendiente'
+        const mapeados: TurnoDia[] = remotos.map((t, index) => {
+          const id = t.id ? String(t.id) : String(index + 100);
+          return {
+            id,
+            hora: this.normalizarHora(t.Hora),
+            cliente: `${t.Nombre || ''} ${t.Apellido || ''}`.trim() || 'Cliente',
+            servicio: t.Servicio || 'Servicio de barbería',
+            barbero: this.barberosMap[String(t.Barbero)] || t.Barbero || 'Barbero',
+            silla: `Silla ${((index % 3) + 1).toString().padStart(2, '0')}`,
+            duracionMin: 40,
+            precio: this.calcularPrecioServicio(t.Servicio),
+            estado: this.estadosGuardados[id] ?? 'Pendiente'
+          };
+        });
+
+        const localesConEstado = TURNOS_HOY.map(t => ({
+          ...t,
+          estado: this.estadosGuardados[t.id] ?? t.estado
         }));
 
-        const combinados = [...TURNOS_HOY, ...mapeados].sort((a, b) =>
+        const combinados = [...localesConEstado, ...mapeados].sort((a, b) =>
           a.hora.localeCompare(b.hora)
         );
         this.turnos.set(combinados);
@@ -418,9 +472,44 @@ export class AppComponent implements OnInit {
   }
 
   cambiarEstado(id: string, estado: EstadoTurno): void {
-    this.turnos.update(lista =>
-      lista.map(item => (item.id === id ? { ...item, estado } : item))
-    );
+    if (!this.puedeProcesarAccionTurno(id)) return;
+    this.turnos.update(lista => {
+      const actualizada = lista.map(item =>
+        item.id === id && item.estado !== estado ? { ...item, estado } : item
+      );
+      this.guardarEstadosTurnosPersistidos(actualizada);
+      return actualizada;
+    });
+  }
+
+  revertirEstado(id: string, estadoDestino?: EstadoTurno): void {
+    if (!this.puedeProcesarAccionTurno(id)) return;
+    const secuenciaAnterior: Record<EstadoTurno, EstadoTurno> = {
+      Completado: 'En silla',
+      'En silla': 'Confirmado',
+      Confirmado: 'Pendiente',
+      Pendiente: 'Pendiente'
+    };
+
+    this.turnos.update(lista => {
+      const actualizada = lista.map(item => {
+        if (item.id !== id) return item;
+        const siguiente = estadoDestino ?? secuenciaAnterior[item.estado];
+        return item.estado !== siguiente ? { ...item, estado: siguiente } : item;
+      });
+      this.guardarEstadosTurnosPersistidos(actualizada);
+      return actualizada;
+    });
+  }
+
+  resetearEstadosTurnos(): void {
+    this.estadosGuardados = {};
+    try {
+      localStorage.removeItem(STORAGE_KEY_ESTADOS);
+    } catch {
+      // Ignorar si no está disponible
+    }
+    this.ngOnInit();
   }
 
   // --- Login, Acceso Demo y cierre de sesión ---

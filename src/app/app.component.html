@@ -191,6 +191,14 @@
                     >
                       A la silla
                     </button>
+                    <button
+                      type="button"
+                      class="btn-action"
+                      (click)="revertirEstado(turno.id, 'Pendiente')"
+                      title="Volver a Pendiente"
+                    >
+                      ↺ Pendiente
+                    </button>
                   }
                   @if (turno.estado === 'En silla') {
                     <button
@@ -200,9 +208,25 @@
                     >
                       Completar
                     </button>
+                    <button
+                      type="button"
+                      class="btn-action"
+                      (click)="revertirEstado(turno.id, 'Confirmado')"
+                      title="Volver a Confirmado"
+                    >
+                      ↺ Volver
+                    </button>
                   }
                   @if (turno.estado === 'Completado') {
                     <span class="done-check">✓ Atendido</span>
+                    <button
+                      type="button"
+                      class="btn-action"
+                      (click)="revertirEstado(turno.id, 'En silla')"
+                      title="Deshacer Completado y volver a En silla"
+                    >
+                      ↺ Deshacer
+                    </button>
                   }
                 </div>
               </article>
