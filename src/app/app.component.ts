@@ -160,9 +160,9 @@ export class AppComponent implements OnInit {
   editHandle = PERFIL_REAL.handle;
   editEmail = EMAIL_INICIAL;
 
-  // Campos de cambio de contraseña
+  // Campos de cambio de contraseña (passwordNueva como signal para reactividad en computed)
   passwordActual = '';
-  passwordNueva = '';
+  readonly passwordNueva = signal<string>('');
   passwordConfirmar = '';
 
   readonly esInicio = computed(() => {
@@ -195,7 +195,7 @@ export class AppComponent implements OnInit {
 
   // Evaluación en tiempo real de requisitos obligatorios de contraseña
   readonly requisitosPassword = computed(() => {
-    const p = this.passwordNueva || '';
+    const p = this.passwordNueva();
     const longitudOk = p.length >= 8;
     const mayusculaOk = /[A-Z]/.test(p);
     const minusculaOk = /[a-z]/.test(p);
@@ -220,7 +220,7 @@ export class AppComponent implements OnInit {
   });
 
   readonly fuerzaPassword = computed(() => {
-    const p = this.passwordNueva || '';
+    const p = this.passwordNueva();
     if (!p) {
       return { nivel: 0, texto: 'Sin ingresar', clase: '' };
     }
@@ -495,7 +495,7 @@ export class AppComponent implements OnInit {
     this.editHandle = PERFIL_REAL.handle;
     this.editEmail = this.correoGuardado;
     this.passwordActual = '';
-    this.passwordNueva = '';
+    this.passwordNueva.set('');
     this.passwordConfirmar = '';
     this.mostrarPasswordActual.set(false);
     this.mostrarPasswordNueva.set(false);
@@ -537,6 +537,8 @@ export class AppComponent implements OnInit {
     this.errorCuenta.set(null);
     this.mensajeGuardado.set(null);
 
+    const nuevaClave = this.passwordNueva();
+
     if (this.passwordActual !== this.passwordGuardada) {
       this.errorCuenta.set('La contraseña actual no es correcta.');
       return;
@@ -550,15 +552,15 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    if (this.passwordNueva !== this.passwordConfirmar) {
+    if (nuevaClave !== this.passwordConfirmar) {
       this.errorCuenta.set('La confirmación no coincide con la nueva contraseña.');
       return;
     }
 
-    this.passwordGuardada = this.passwordNueva;
+    this.passwordGuardada = nuevaClave;
     this.guardarEstadoPersistido(true);
     this.passwordActual = '';
-    this.passwordNueva = '';
+    this.passwordNueva.set('');
     this.passwordConfirmar = '';
     this.mensajeGuardado.set('Contraseña actualizada y guardada en el navegador.');
   }
