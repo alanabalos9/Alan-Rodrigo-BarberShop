@@ -132,6 +132,7 @@ export class AppComponent implements OnInit {
   readonly filtroEstado = signal<'Todos' | EstadoTurno>('Todos');
   readonly filtroBarbero = signal<string>('Todos');
   readonly busqueda = signal<string>('');
+  readonly turnoBloqueadoId = signal<string | null>(null);
 
   // Estado persistente de correo y contraseña
   private correoGuardado = EMAIL_INICIAL;
@@ -290,12 +291,21 @@ export class AppComponent implements OnInit {
   }
 
   private puedeProcesarAccionTurno(id: string): boolean {
+    if (this.turnoBloqueadoId() === id) {
+      return false;
+    }
     const ahora = Date.now();
     const anterior = this.ultimaAccionPorTurno.get(id) ?? 0;
-    if (ahora - anterior < 250) {
+    if (ahora - anterior < 400) {
       return false;
     }
     this.ultimaAccionPorTurno.set(id, ahora);
+    this.turnoBloqueadoId.set(id);
+    setTimeout(() => {
+      if (this.turnoBloqueadoId() === id) {
+        this.turnoBloqueadoId.set(null);
+      }
+    }, 350);
     return true;
   }
 
@@ -471,8 +481,11 @@ export class AppComponent implements OnInit {
     this.busqueda.set((event.target as HTMLInputElement).value);
   }
 
-  cambiarEstado(id: string, estado: EstadoTurno): void {
+  cambiarEstado(id: string, estado: EstadoTurno, event?: Event): void {
+    event?.stopPropagation();
+    (event?.currentTarget as HTMLElement | undefined)?.blur();
     if (!this.puedeProcesarAccionTurno(id)) return;
+
     this.turnos.update(lista => {
       const actualizada = lista.map(item =>
         item.id === id && item.estado !== estado ? { ...item, estado } : item
@@ -482,8 +495,11 @@ export class AppComponent implements OnInit {
     });
   }
 
-  revertirEstado(id: string, estadoDestino?: EstadoTurno): void {
+  revertirEstado(id: string, estadoDestino?: EstadoTurno, event?: Event): void {
+    event?.stopPropagation();
+    (event?.currentTarget as HTMLElement | undefined)?.blur();
     if (!this.puedeProcesarAccionTurno(id)) return;
+
     const secuenciaAnterior: Record<EstadoTurno, EstadoTurno> = {
       Completado: 'En silla',
       'En silla': 'Confirmado',

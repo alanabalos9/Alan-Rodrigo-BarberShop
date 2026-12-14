@@ -178,7 +178,8 @@
                     <button
                       type="button"
                       class="btn-action"
-                      (click)="cambiarEstado(turno.id, 'Confirmado')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="cambiarEstado(turno.id, 'Confirmado', $event)"
                     >
                       Confirmar
                     </button>
@@ -187,14 +188,16 @@
                     <button
                       type="button"
                       class="btn-action gold"
-                      (click)="cambiarEstado(turno.id, 'En silla')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="cambiarEstado(turno.id, 'En silla', $event)"
                     >
                       A la silla
                     </button>
                     <button
                       type="button"
                       class="btn-action"
-                      (click)="revertirEstado(turno.id, 'Pendiente')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="revertirEstado(turno.id, 'Pendiente', $event)"
                       title="Volver a Pendiente"
                     >
                       ↺ Pendiente
@@ -204,14 +207,16 @@
                     <button
                       type="button"
                       class="btn-action emerald"
-                      (click)="cambiarEstado(turno.id, 'Completado')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="cambiarEstado(turno.id, 'Completado', $event)"
                     >
                       Completar
                     </button>
                     <button
                       type="button"
                       class="btn-action"
-                      (click)="revertirEstado(turno.id, 'Confirmado')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="revertirEstado(turno.id, 'Confirmado', $event)"
                       title="Volver a Confirmado"
                     >
                       ↺ Volver
@@ -222,7 +227,8 @@
                     <button
                       type="button"
                       class="btn-action"
-                      (click)="revertirEstado(turno.id, 'En silla')"
+                      [disabled]="turnoBloqueadoId() === turno.id"
+                      (click)="revertirEstado(turno.id, 'En silla', $event)"
                       title="Deshacer Completado y volver a En silla"
                     >
                       ↺ Deshacer

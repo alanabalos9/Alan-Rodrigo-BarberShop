@@ -40,8 +40,41 @@
 
         <mat-form-field appearance="outline" class="campo">
           <mat-label>URL de foto</mat-label>
-          <input matInput formControlName="FotoPerfil" />
+          <input
+            matInput
+            formControlName="FotoPerfil"
+            (input)="onUrlInput($event)"
+            [placeholder]="archivoAdjuntoNombre() ? 'Adjunto: ' + archivoAdjuntoNombre() : 'https://... o adjuntá JPG/PNG'"
+          />
         </mat-form-field>
+
+        <div class="adjunto-foto-box">
+          <label class="btn-adjuntar-archivo" title="Seleccionar imagen JPG o PNG">
+            <span>📎 Adjuntar JPG / PNG</span>
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              (change)="onArchivoSeleccionado($event)"
+              hidden
+            />
+          </label>
+
+          <div *ngIf="previewFoto()" class="preview-foto-wrap">
+            <img
+              [src]="previewFoto()!"
+              alt="Vista previa de foto de perfil"
+              class="foto-mini"
+            />
+            <button
+              type="button"
+              class="btn-quitar-foto"
+              (click)="limpiarFoto()"
+              title="Quitar imagen"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
 
         <button
           mat-raised-button
